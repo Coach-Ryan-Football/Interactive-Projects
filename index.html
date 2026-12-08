@@ -374,6 +374,22 @@ input:focus,textarea:focus,select:focus{
   text-align:center;
   padding:16px;
 }
+
+.investment-allocation{
+  grid-column:1/-1;background:#f8fbfe;border:1.5px solid #c7ddec;
+  border-radius:12px;padding:16px;margin-top:4px
+}
+.allocation-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.allocation-option{display:grid;grid-template-columns: minmax(0,1fr) 105px;gap:10px;align-items:center;
+  background:#fff;border:1px solid var(--line);border-radius:9px;padding:10px}
+.allocation-option label{display:flex;gap:8px;align-items:center;font-size:14px}
+.allocation-option input[type=checkbox]{width:18px;min-height:18px}
+.allocation-option input[type=number]{min-height:40px;padding:7px}
+.pie-wrap{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-top:12px}
+.pie-chart{width:190px;height:190px;flex:0 0 190px;border-radius:50%;border:1px solid #d2dce5;background:conic-gradient(#dce5ec 0% 100%)}
+.pie-legend{font-size:14px;display:grid;gap:5px}
+.allocation-total{font-weight:800;margin-top:8px}
+@media(max-width:720px){.allocation-options{grid-template-columns:1fr}}
 .hide{display:none!important}
 
 /* Teacher Access Corner Button & Modal */
@@ -468,6 +484,7 @@ input:focus,textarea:focus,select:focus{
   textarea{min-height:36px}
   .shot-box{border:1px solid #ccc;padding:8px;background:#fff}
   .shot-preview img{max-height:240px}
+  .pie-chart{width:145px;height:145px;flex-basis:145px}
   .calc{background:#f3f7fa!important;-webkit-print-color-adjust:exact;print-color-adjust:exact;padding:8px}
 }
 </style>
@@ -507,10 +524,10 @@ input:focus,textarea:focus,select:focus{
 
   <div class="panel" id="finalPanel">
     <h2>Final Submission &amp; PDF Print</h2>
-    <p>Complete all 15 sections to unlock final submission. When ready, tap <strong>Submit &amp; Print PDF</strong> below, save your completed packet as a PDF on your iPad, and upload it to your Canvas assignment.</p>
+    <p>Complete the sections in any order. You can submit at any time, but you will receive a warning if any sections are incomplete. When ready, tap <strong>Submit &amp; Print PDF</strong>, save your packet as a PDF, and upload it to Canvas.</p>
     <div class="actions">
-      <button class="btn orange" id="pdfBtn" disabled>Submit &amp; Print PDF for Canvas</button>
-      <button class="btn secondary" id="jsonBtn" disabled>Save Backup File (.json)</button>
+      <button class="btn orange" id="pdfBtn">Submit &amp; Print PDF for Canvas</button>
+      <button class="btn secondary" id="jsonBtn">Save Backup File (.json)</button>
     </div>
     <p class="hint" style="margin-top:10px">Tip for iPad: When the print window opens, pinch outward on the preview (or tap the Share icon) and choose <strong>Save to Files</strong> to create your PDF for Canvas.</p>
   </div>
@@ -563,16 +580,26 @@ const S=[
   },
   {
     title:'2. Savings Target & Investing',
-    desc:'Save/invest 10% of net monthly income if it is under $3,000, or 15% if it is $3,000 or more. For each investment type below, write a short description, 2 strengths, and 2 weaknesses in your own words.',
+    desc:'Save/invest 10% of net monthly income if it is under $3,000, or 15% if it is $3,000 or more. For each option, explain its definition, 2 strengths, and 2 weaknesses. Then build a savings/investment mix in the interactive pie chart. Select one or more options and assign percentages that total 100%.',
     fields:[
-      ['stocks','Stocks — Description, 2 Strengths, 2 Weaknesses','textarea'],
-      ['bonds','Bonds — Description, 2 Strengths, 2 Weaknesses','textarea'],
-      ['funds','Mutual Funds / ETFs — Description, 2 Strengths, 2 Weaknesses','textarea'],
-      ['cd','Certificates of Deposit (CDs) — Description, 2 Strengths, 2 Weaknesses','textarea'],
-      ['mma','Money Market Accounts — Description, 2 Strengths, 2 Weaknesses','textarea'],
-      ['investment','Where will you put your monthly savings? (You may split between options)','textarea'],
+      ['stocksDefinition','Stocks — Definition','textarea'],
+      ['stocksStrengths','Stocks — 2 Strengths','textarea'],
+      ['stocksWeaknesses','Stocks — 2 Weaknesses','textarea'],
+      ['bondsDefinition','Bonds — Definition','textarea'],
+      ['bondsStrengths','Bonds — 2 Strengths','textarea'],
+      ['bondsWeaknesses','Bonds — 2 Weaknesses','textarea'],
+      ['fundsDefinition','Mutual Funds / ETFs — Definition','textarea'],
+      ['fundsStrengths','Mutual Funds / ETFs — 2 Strengths','textarea'],
+      ['fundsWeaknesses','Mutual Funds / ETFs — 2 Weaknesses','textarea'],
+      ['cdDefinition','Certificates of Deposit (CDs) — Definition','textarea'],
+      ['cdStrengths','Certificates of Deposit (CDs) — 2 Strengths','textarea'],
+      ['cdWeaknesses','Certificates of Deposit (CDs) — 2 Weaknesses','textarea'],
+      ['mmaDefinition','Money Market Accounts — Definition','textarea'],
+      ['mmaStrengths','Money Market Accounts — 2 Strengths','textarea'],
+      ['mmaWeaknesses','Money Market Accounts — 2 Weaknesses','textarea'],
       ['whyInvestment','Why does this plan fit your risk level, access to cash, and goals?','textarea']
     ],
+    investmentChart:true,
     calc:'savings'
   },
   {
@@ -829,6 +856,80 @@ function screenshotHTML(shot){
   `;
 }
 
+const INVESTMENT_OPTIONS=[
+  ['savings','High-Yield Savings Account'],['mma','Money Market Account'],
+  ['cd','Certificate of Deposit (CD)'],['bonds','Bonds'],
+  ['stocks','Stocks'],['funds','Mutual Funds / ETFs']
+];
+const PIE_COLORS=['#0074c8','#ed7422','#147a43','#7b61a8','#d14b63','#d2a51d'];
+
+function investmentChartHTML(){
+  const alloc=data.allocations||{};
+  return `<div class="investment-allocation">
+    <h3 style="margin:0 0 4px;color:var(--wv-black)">Build Your Savings &amp; Investment Mix</h3>
+    <p class="hint">Select every account or investment you plan to use. Enter the percentage of your monthly savings going to each selected option. Your selected percentages must total 100%.</p>
+    <div class="allocation-options">
+      ${INVESTMENT_OPTIONS.map(([key,label])=>`
+        <div class="allocation-option">
+          <label><input type="checkbox" data-alloc-check="${key}" ${alloc[key]?.selected?'checked':''}> ${label}</label>
+          <div><label class="hint" for="alloc_${key}">Percent</label>
+            <input id="alloc_${key}" type="number" min="0" max="100" step="1" inputmode="numeric"
+              data-alloc-percent="${key}" value="${alloc[key]?.percent??''}" placeholder="0" ${alloc[key]?.selected?'':'disabled'}>
+          </div>
+        </div>`).join('')}
+    </div>
+    <div class="allocation-total" id="allocationTotal"></div>
+    <div class="pie-wrap">
+      <div class="pie-chart" id="allocationPie" role="img" aria-label="Savings and investment allocation pie chart"></div>
+      <div class="pie-legend" id="allocationLegend"></div>
+    </div>
+  </div>`;
+}
+
+function updateInvestmentChart(){
+  const alloc=data.allocations||{};
+  const chosen=INVESTMENT_OPTIONS.filter(([key])=>alloc[key]?.selected);
+  const total=chosen.reduce((sum,[key])=>sum+(Number(alloc[key].percent)||0),0);
+  const totalEl=document.getElementById('allocationTotal');
+  const pie=document.getElementById('allocationPie');
+  const legend=document.getElementById('allocationLegend');
+  if(!totalEl||!pie||!legend)return;
+  totalEl.textContent=`Selected allocation total: ${total}% ${total===100?'✓':'— must equal 100%'}`;
+  totalEl.style.color=total===100?'var(--ok)':'var(--warn)';
+  let cursor=0;
+  const stops=[];
+  legend.innerHTML=chosen.map(([key,label])=>{
+    const pct=Math.max(0,Number(alloc[key].percent)||0);
+    const start=cursor;cursor+=pct;
+    stops.push(`${PIE_COLORS[INVESTMENT_OPTIONS.findIndex(x=>x[0]===key)]} ${start}% ${cursor}%`);
+    const color=PIE_COLORS[INVESTMENT_OPTIONS.findIndex(x=>x[0]===key)];
+    return `<div><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${color};margin-right:7px"></span>${esc(label)}: ${pct}%</div>`;
+  }).join('')||'<span class="hint">Select an option to see your chart.</span>';
+  pie.style.background=chosen.length&&total>0?`conic-gradient(${stops.join(',')})`:'conic-gradient(#dce5ec 0% 100%)';
+  pie.setAttribute('aria-label',chosen.map(([key,label])=>`${label} ${alloc[key].percent||0}%`).join(', ')||'No investments selected');
+}
+
+function bindInvestmentChart(){
+  root.querySelectorAll('[data-alloc-check]').forEach(el=>el.addEventListener('change',()=>{
+    const key=el.dataset.allocCheck;
+    data.allocations=data.allocations||{};
+    data.allocations[key]=data.allocations[key]||{selected:false,percent:''};
+    data.allocations[key].selected=el.checked;
+    const pct=document.querySelector(`[data-alloc-percent="${key}"]`);
+    pct.disabled=!el.checked;
+    if(!el.checked)pct.value='';
+    saveStore();updateInvestmentChart();renderProgress();updateButtons();
+  }));
+  root.querySelectorAll('[data-alloc-percent]').forEach(el=>el.addEventListener('input',()=>{
+    const key=el.dataset.allocPercent;
+    data.allocations=data.allocations||{};
+    data.allocations[key]=data.allocations[key]||{selected:true,percent:''};
+    data.allocations[key].percent=el.value;
+    saveStore();updateInvestmentChart();renderProgress();updateButtons();
+  }));
+  updateInvestmentChart();
+}
+
 function calcHTML(kind){
   if(kind==='income')return `<div class="calc" id="calc-income"></div>`;
   if(kind==='savings')return `<div class="calc" id="calc-savings"></div>`;
@@ -893,6 +994,7 @@ function render(){
       ${s.calc?calcHTML(s.calc):''}
       <div class="grid">
         ${s.fields.map(fieldHTML).join('')}
+        ${s.investmentChart?investmentChartHTML():''}
         ${screenshotHTML(s.screenshot)}
       </div>
       <div class="actions">
@@ -924,6 +1026,8 @@ function render(){
     el.addEventListener('paste',blockPaste);
     el.addEventListener('drop',blockPaste);
   });
+
+  if(S[current].investmentChart)bindInvestmentChart();
 
   // Screenshot file upload handlers
   root.querySelectorAll('[data-shot-file]').forEach(inp=>{
@@ -964,13 +1068,19 @@ function complete(i){
   const fieldsOk=S[i].fields.every(([k])=>String(val(k)).trim().length>0);
   const shot=S[i].screenshot;
   const shotOk=!shot||shot.optional||String(val(shot.key)).startsWith('data:image');
-  return fieldsOk&&shotOk;
+  let chartOk=true;
+  if(S[i].investmentChart){
+    const alloc=data.allocations||{};
+    const selected=INVESTMENT_OPTIONS.filter(([key])=>alloc[key]?.selected);
+    const total=selected.reduce((sum,[key])=>sum+(Number(alloc[key].percent)||0),0);
+    chartOk=selected.length>0&&selected.every(([key])=>Number(alloc[key].percent)>0)&&total===100;
+  }
+  return fieldsOk&&shotOk&&chartOk;
 }
 
 function renderTabs(){
   tabs.innerHTML=S.map((s,i)=>{
-    const unlocked=i===0||S.slice(0,i).every((_,j)=>complete(j));
-    return `<button type="button" class="tab ${i===current?'active':''} ${complete(i)?'done':''}" ${unlocked?'':'disabled'} onclick="go(${i})">${i+1}. ${esc(s.title.replace(/^\d+\.\s*/,''))}</button>`;
+    return `<button type="button" class="tab ${i===current?'active':''} ${complete(i)?'done':''}" onclick="go(${i})">${i+1}. ${esc(s.title.replace(/^\d+\.\s*/,''))}</button>`;
   }).join('');
 }
 
@@ -978,9 +1088,13 @@ function renderProgress(){
   const n=S.filter((_,i)=>complete(i)).length;
   document.getElementById('progressText').textContent=`${n} of 15 sections complete`;
   document.getElementById('progressBar').style.width=(n/15*100)+'%';
-  document.getElementById('pdfBtn').disabled=n!==15;
-  document.getElementById('jsonBtn').disabled=n!==15;
   renderTabs();
+}
+
+function chartAllocationComplete(){
+  const alloc=data.allocations||{};
+  const selected=INVESTMENT_OPTIONS.filter(([key])=>alloc[key]?.selected);
+  return selected.length>0&&selected.every(([key])=>Number(alloc[key].percent)>0)&&selected.reduce((sum,[key])=>sum+(Number(alloc[key].percent)||0),0)===100;
 }
 
 function updateButtons(){
@@ -989,16 +1103,12 @@ function updateButtons(){
     const b=document.getElementById('next'+i);
     if(b)b.disabled=!ok;
     const st=document.getElementById('sectionStatus'+i);
-    if(st)st.textContent=ok?'✓ Ready to continue':'Fill all required fields & screenshots';
+    if(st)st.textContent=ok?'✓ Section complete':(s.investmentChart&&!chartAllocationComplete()?'Complete the written answers and make the pie chart total 100%':'Some required answers or proof are still missing');
   });
 }
 
 function go(i){
   if(i<0||i>=15)return;
-  if(i>0&&!S.slice(0,i).every((_,j)=>complete(j))){
-    alert('Complete the earlier sections first to unlock this step.');
-    return;
-  }
   if('speechSynthesis' in window)window.speechSynthesis.cancel();
   current=i;
   root.querySelectorAll('.section').forEach((el,j)=>el.classList.toggle('hide',j!==i));
@@ -1057,11 +1167,16 @@ function updateCalcs(){
   }
 }
 
+function confirmIncompleteSubmission(action){
+  const missing=S.map((section,i)=>complete(i)?null:section.title).filter(Boolean);
+  if(!missing.length)return true;
+  const preview=missing.slice(0,6).join('\\n');
+  const more=missing.length>6?`\\n…and ${missing.length-6} more section(s).`:'';
+  return confirm(`You have ${missing.length} of 15 sections incomplete:\\n\\n${preview}${more}\\n\\nYou can submit now, but your packet/backup will be incomplete. Continue?`);
+}
+
 function printPDF(){
-  if(!S.every((_,i)=>complete(i))){
-    alert('Please finish all 15 sections before printing your final PDF.');
-    return;
-  }
+  if(!confirmIncompleteSubmission('PDF'))return;
   root.querySelectorAll('.section').forEach(el=>el.classList.remove('hide'));
   setTimeout(()=>{
     window.print();
@@ -1070,6 +1185,7 @@ function printPDF(){
 }
 
 function downloadJSON(){
+  if(!confirmIncompleteSubmission('backup'))return;
   const blob=new Blob([JSON.stringify({project:'Westview-Budget-O-Rama',exported:new Date().toISOString(),responses:data},null,2)],{type:'application/json'});
   const a=document.createElement('a');
   a.href=URL.createObjectURL(blob);
